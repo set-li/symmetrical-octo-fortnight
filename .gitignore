@@ -149,6 +149,11 @@ activemq-data/
 # SageMath parsed files
 *.sage.py
 
+# 本地数据库（SQLite 起步，不进 Git）
+*.db
+*.sqlite
+*.sqlite3
+
 # Environments
 .env
 .envrc
