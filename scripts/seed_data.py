@@ -1,4 +1,10 @@
 """初始化数据：商品 SKU + RAG 知识库。运行：python scripts/seed_data.py"""
+import sys
+from pathlib import Path
+
+# 直接运行脚本时，把项目根目录加入 sys.path，否则找不到 app 包
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from app.database import SessionLocal, Base, engine
 from app.models import Product, KnowledgeChunk
 

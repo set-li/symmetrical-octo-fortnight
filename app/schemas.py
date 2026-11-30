@@ -1,7 +1,7 @@
 """Pydantic：请求/响应校验 + Agent 输出二次校验。"""
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---------- 商品 ----------
@@ -21,8 +21,7 @@ class ProductOut(ProductBase):
     id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------- 订单明细 ----------
@@ -37,31 +36,33 @@ class OrderItemOut(OrderItemBase):
     id: int
     product_id: int | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ---------- 订单 ----------
 class OrderCreate(BaseModel):
     wechat_id: str
+    nickname: str | None = None
     raw_message: str | None = None
     pickup_date: str | None = None
     note: str | None = None
-    items: list[OrderItemBase]
+    need_confirm: bool = False  # 低置信度转人工确认
+    items: list[OrderItemBase] = Field(min_length=1)
 
 
 class OrderOut(BaseModel):
     id: int
     status: str
     need_confirm: bool
+    wechat_id: str = ""
+    nickname: str | None = None
     raw_message: str | None
     pickup_date: str | None
     note: str | None
     created_at: datetime
     items: list[OrderItemOut] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class OrderStatusUpdate(BaseModel):
