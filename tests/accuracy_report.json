@@ -1,0 +1,131 @@
+{
+  "accuracy": "93.5%",
+  "correct": 29,
+  "total": 31,
+  "details": [
+    {
+      "message": "明天7斤中粗肉馅",
+      "ok": true
+    },
+    {
+      "message": "后天要三斤五花肉",
+      "ok": true
+    },
+    {
+      "message": "来一斤梅花肉，切薄片",
+      "ok": true
+    },
+    {
+      "message": "两个供嘴",
+      "ok": true
+    },
+    {
+      "message": "一斤里脊",
+      "ok": true
+    },
+    {
+      "message": "半斤圆子",
+      "ok": false
+    },
+    {
+      "message": "明天早上五斤排骨剁小块",
+      "ok": true
+    },
+    {
+      "message": "来两斤后腿肉，不要皮",
+      "ok": true
+    },
+    {
+      "message": "今天要一斤猪肝，新鲜的",
+      "ok": true
+    },
+    {
+      "message": "三个猪蹄，帮我剁开",
+      "ok": true
+    },
+    {
+      "message": "后天来四斤前腿肉馅，细一点的",
+      "ok": false
+    },
+    {
+      "message": "半斤大肠，洗干净",
+      "ok": true
+    },
+    {
+      "message": "周末要十斤五花肉，切大块",
+      "ok": true
+    },
+    {
+      "message": "来一斤半里脊，切丝",
+      "ok": true
+    },
+    {
+      "message": "明天要两个猪耳朵",
+      "ok": true
+    },
+    {
+      "message": "给我留两斤梅花肉，不要太肥的",
+      "ok": true
+    },
+    {
+      "message": "一斤排骨，剁成小块那种",
+      "ok": true
+    },
+    {
+      "message": "后天早上来三斤肉馅，中粗",
+      "ok": true
+    },
+    {
+      "message": "来点猪蹄，要两个大的",
+      "ok": true
+    },
+    {
+      "message": "半斤圆子，再帮我加点葱花",
+      "ok": true
+    },
+    {
+      "message": "明天要一斤五花肉和两斤排骨",
+      "ok": true
+    },
+    {
+      "message": "来一斤里脊肉切薄片，炒肉用",
+      "ok": true
+    },
+    {
+      "message": "老样子，两斤肉馅",
+      "ok": true
+    },
+    {
+      "message": "有没有新鲜排骨，来三斤",
+      "ok": true
+    },
+    {
+      "message": "后天要半斤猪肝一斤里脊",
+      "ok": true
+    },
+    {
+      "message": "来五个猪蹄，大的那种",
+      "ok": true
+    },
+    {
+      "message": "明天中午来两斤梅花肉，切块",
+      "ok": true
+    },
+    {
+      "message": "要一根排骨，磨牙用",
+      "ok": true
+    },
+    {
+      "message": "来三斤肉馅，肥瘦三七开",
+      "ok": true
+    },
+    {
+      "message": "后天五斤排骨，帮我分成小袋装",
+      "ok": true
+    },
+    {
+      "message": "一斤五花肉切薄片，再来半斤里脊",
+      "ok": true
+    }
+  ]
+}
