@@ -34,7 +34,12 @@ async def parse_endpoint(payload: ParseRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=502, detail=f"AI 解析服务异常：{e}")
 
 
-@router.post("/chat")
-def chat():
-    """RAG 客服：只按知识库回答，不知道就说不知道。（阶段3实现）"""
-    return {"note": "D8~9 实现", "endpoint": "POST /agent/chat"}
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, description="顾客的问题")
+
+
+@router.post("/chat", summary="RAG 客服问答")
+async def chat_endpoint(payload: ChatRequest, db: Session = Depends(get_db)):
+    """只按知识库回答；检索不到或没有依据时明确说"不清楚，问摊主"。"""
+    from app.services.rag import answer
+    return await answer(db, payload.question)
