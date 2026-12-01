@@ -1,6 +1,10 @@
-"""FastAPI 入口：路由注册 + CORS + 建表。"""
+"""FastAPI 入口：路由注册 + CORS + 建表 + 静态 H5 托管。"""
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.database import Base, engine
 from app.routers import products, orders, agent, stats
@@ -30,3 +34,27 @@ for router in (products.router, orders.router, agent.router, stats.router):
 def health():
     """健康检查：部署后验证服务活着。"""
     return {"status": "ok"}
+
+
+# ---------- 静态 H5 / PWA ----------
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    """Service Worker 必须在根路径才能控制整个站点。"""
+    return FileResponse(
+        WEB_DIR / "sw.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    """根路径 = 摊主端看板。"""
+    return FileResponse(WEB_DIR / "index.html")
+
+
+# 挂载 /web/* 静态资源（放在 API 路由之后，不抢接口）
+app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")

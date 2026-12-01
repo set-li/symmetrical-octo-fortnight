@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#d94f30">
+  <title>猪肉摊 · 微信下单</title>
+  <link rel="manifest" href="/web/manifest.json">
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="/web/vendor/vue.global.prod.js"></script>
+  <script src="/web/api.js"></script>
+</head>
+<body>
+<div id="app" class="app-shell">
+  <header class="topbar">
+    <div>
+      <h1>🥩 猪肉摊 · 下单</h1>
+      <div class="sub">写明要什么、几斤、什么时候取就行</div>
+    </div>
+  </header>
+
+  <section class="page">
+    <!-- 成功页 -->
+    <div v-if="orderSuccess" class="card" style="text-align:center;padding:36px 20px">
+      <div style="font-size:56px">✅</div>
+      <h2 style="margin:12px 0 6px">下单成功！</h2>
+      <div class="muted">订单号 #{{ orderSuccess.id }}，请截图保存</div>
+      <div class="card" style="text-align:left;margin-top:18px;background:var(--bg);box-shadow:none">
+        <div v-for="item in orderSuccess.items" :key="item.id" class="order-item">
+          <span class="name">{{ item.product_name }} <small v-if="item.note">{{ item.note }}</small></span>
+          <span class="price">{{ item.quantity }}斤 × ¥{{ item.unit_price }}</span>
+        </div>
+        <div class="muted" style="margin-top:10px">
+          取货：{{ orderSuccess.pickup_date || '待摊主确认' }} · 状态：待备货
+        </div>
+      </div>
+      <button class="btn btn-outline btn-block" style="margin-top:18px" @click="reset">再下一单</button>
+    </div>
+
+    <template v-else>
+      <!-- 步骤 1：填写 -->
+      <div v-if="step === 'fill'">
+        <div class="card">
+          <div class="section-title">📝 怎么买？</div>
+          <div class="field">
+            <label>你的称呼</label>
+            <input v-model="form.nickname" placeholder="如：张姐 / 李叔（选填）">
+          </div>
+          <div class="field">
+            <label>微信号（选填，方便摊主认出你）</label>
+            <input v-model="form.wechat_id" placeholder="如：wx_zhangjie">
+          </div>
+          <div class="field">
+            <label>想买什么？</label>
+            <textarea v-model="form.message" placeholder="例如：明天早上两斤排骨剁小块，再来一斤五花肉"></textarea>
+            <div class="hint">写明：品名 + 几斤 + 加工要求 + 什么时候取</div>
+          </div>
+          <div class="field">
+            <label>取货时间（选填，AI 也会从上面那句话里识别）</label>
+            <input type="date" v-model="form.pickup_date">
+          </div>
+          <button class="btn btn-primary btn-block" :disabled="!form.message.trim() || parsing" @click="parseOrder">
+            {{ parsing ? 'AI 识别中…' : '🔍 让 AI 识别我的订单' }}
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="section-title">💡 可以这样说</div>
+          <div v-for="ex in examples" :key="ex" class="order-item" @click="form.message = ex" style="cursor:pointer">
+            <span class="name" style="font-size:13px">“{{ ex }}”</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步骤 2：确认草稿 -->
+      <div v-else-if="step === 'confirm'">
+        <div class="card">
+          <div class="section-title">🤖 AI 识别结果</div>
+          <div v-if="draft.need_confirm" class="confirm-hint">
+            ⚠️ 有内容没认准，已标注出来，请核对后下单
+          </div>
+          <div v-if="draft.unmatched && draft.unmatched.length" class="confirm-hint">
+            ❓ 没识别的商品：{{ draft.unmatched.join('、') }}（不会自动下单，请改说法重试）
+          </div>
+          <div v-if="!draft.items.length" class="empty" style="padding:20px">
+            没识别到商品。请写清楚品名和斤数，比如“两斤排骨”
+          </div>
+          <div v-for="(item, i) in draft.items" :key="i" class="order-item">
+            <span class="name">
+              {{ item.product_name }}
+              <small v-if="item.note">{{ item.note }}</small>
+            </span>
+            <span class="price">{{ item.quantity }} 斤</span>
+          </div>
+          <div class="muted" style="margin-top:12px">
+            取货：{{ draft.pickup_date || '未识别（摊主会跟你确认）' }} ·
+            置信度 {{ Math.round(draft.confidence * 100) }}%
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">原话核对</div>
+          <div class="order-raw">💬 {{ form.message }}</div>
+        </div>
+
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-outline" style="flex:1" @click="step = 'fill'">返回修改</button>
+          <button class="btn btn-primary" style="flex:2" :disabled="!draft.items.length || submitting" @click="submitOrder">
+            {{ submitting ? '提交中…' : '确认下单' }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="errorMsg" class="confirm-hint" style="margin-top:12px">❌ {{ errorMsg }}</div>
+  </section>
+
+  <div v-if="toastMsg" class="toast">{{ toastMsg }}</div>
+</div>
+
+<script>
+const { createApp, ref, reactive } = Vue;
+
+createApp({
+  setup() {
+    const step = ref('fill');
+    const parsing = ref(false);
+    const submitting = ref(false);
+    const errorMsg = ref('');
+    const toastMsg = ref('');
+    const draft = ref({ items: [], unmatched: [], confidence: 0, need_confirm: false, pickup_date: null });
+    const orderSuccess = ref(null);
+    const form = reactive({ nickname: '', wechat_id: '', message: '', pickup_date: '' });
+    const examples = [
+      '明天早上两斤排骨剁小块',
+      '后天要三斤五花肉，切薄片',
+      '一斤里脊，来点肉馅',
+      '周末五斤排骨，分成小袋装',
+    ];
+
+    function toast(msg) {
+      toastMsg.value = msg;
+      setTimeout(() => { toastMsg.value = ''; }, 2500);
+    }
+
+    async function parseOrder() {
+      errorMsg.value = '';
+      parsing.value = true;
+      try {
+        draft.value = await API.parse(form.message);
+        step.value = 'confirm';
+      } catch (e) {
+        errorMsg.value = e.message;
+      } finally { parsing.value = false; }
+    }
+
+    async function submitOrder() {
+      errorMsg.value = '';
+      submitting.value = true;
+      try {
+        // 没填微信号就用昵称+随机后缀做标识，避免同名顾客串单
+        const nickname = form.nickname.trim() || '顾客';
+        const wechatId = form.wechat_id.trim() || ('h5_' + nickname + '_' + Math.random().toString(36).slice(2, 6));
+        orderSuccess.value = await API.createOrder({
+          wechat_id: wechatId,
+          nickname: nickname,
+          raw_message: form.message,
+          pickup_date: draft.value.pickup_date || form.pickup_date || null,
+          need_confirm: draft.value.need_confirm,
+          items: draft.value.items.map(i => ({
+            product_name: i.product_name,
+            quantity: i.quantity,
+            note: i.note || null,
+          })),
+        });
+      } catch (e) {
+        errorMsg.value = e.message;
+      } finally { submitting.value = false; }
+    }
+
+    function reset() {
+      orderSuccess.value = null;
+      step.value = 'fill';
+      form.message = '';
+      form.pickup_date = '';
+      errorMsg.value = '';
+    }
+
+    return {
+      step, parsing, submitting, errorMsg, toastMsg, draft, orderSuccess, form, examples,
+      parseOrder, submitOrder, reset, toast,
+    };
+  }
+}).mount('#app');
+
+// 注册 PWA Service Worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

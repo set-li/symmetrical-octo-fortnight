@@ -90,14 +90,19 @@ python scripts/seed_data.py
 # 4. 启动服务
 uvicorn app.main:app --reload
 
-# 5. 打开接口文档
-# http://127.0.0.1:8000/docs
+# 5. 打开页面 / 接口文档
+# 摊主端看板：  http://127.0.0.1:8000/
+# 顾客下单页：  http://127.0.0.1:8000/web/order.html
+# 接口文档：    http://127.0.0.1:8000/docs
+# 手机同 WiFi 访问：把 127.0.0.1 换成电脑的局域网 IP（ipconfig 查 IPv4 地址）
 
 # 6. 量 Agent 解析准确率（真实调用豆包，31 条测试集）
 python scripts/eval_accuracy.py
 ```
 
 > ⚠️ 模型 ID 用**连字符**：`doubao-seed-2-1-lite-260915`，不是点号。
+
+> 💡 前端零构建：Vue3 已放在 `web/vendor/`，改完 HTML/CSS 刷新浏览器即可，无需 npm install / build。PWA 需在 localhost 或 https 下才能"添加到主屏幕"。
 
 ---
 
@@ -108,7 +113,7 @@ python scripts/eval_accuracy.py
 - [x] D3~4 订单 CRUD + 状态机 + 顾客归一
 - [x] D5~7 豆包订单解析 Agent（核心周）— 准确率 **93.5%**（29/31）
 - [x] D8~9 RAG 客服 + 知识库 27 条（关键词检索 + 防瞎编）
-- [ ] D10~12 Vue 摊主端 + 手机适配 + PWA
+- [x] D10~12 Vue3 摊主端 + 顾客下单 H5 + 手机适配 + PWA（零构建，Vue 本地引入）
 - [ ] D13 内网穿透先上线（正式服务器等备案）
 - [ ] D14~15 修 bug + README/简历话术
 
@@ -124,7 +129,7 @@ python scripts/eval_accuracy.py
 3. 用 31 条真实顾客聊天语料（含方言、简写、多商品一句话）做测试集，解析准确率 **93.5%**；发现并修复"肉馅"SKU 缺失导致的硬猜问题——**数据反哺模型**的真实迭代案例；
 4. 状态机管理订单全生命周期，SQLite 起步、连接串切换即可迁移 MySQL；
 5. 手写 RAG 客服：27 条知识库 + 字符 bigram 关键词检索（零依赖）+ 停用词过滤与标签意图加权，解决虚词假命中和价格问题被带偏的 bug；检索不到直接答「不知道」不调 LLM，价格类问题统一引导问摊主，杜绝价格幻觉；
-6. 轻全栈：FastAPI 后端 + Vue3 PWA 摊主端，Docker + Nginx 部署。
+6. 轻全栈闭环：FastAPI 同时提供 API 与静态 H5——摊主端（订单状态机操作 + 经营看板 + 一键改价）与顾客端（一句话 → AI 解析 → 确认 → 建单），Vue3 本地引入零构建，Service Worker 网络优先缓存实现 PWA 添加到主屏；Docker + Nginx 部署。
 
 **讲故事公式**：真实痛点 → 方案取舍（为什么不用 LangChain、为什么要人工确认兜底）→ 量化结果（真实单量 / 解析准确率 / 错单率变化）→ 迭代改进。
 

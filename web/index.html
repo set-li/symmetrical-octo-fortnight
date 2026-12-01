@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#d94f30">
+  <title>猪肉摊 · 摊主看板</title>
+  <link rel="manifest" href="/web/manifest.json">
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="/web/vendor/vue.global.prod.js"></script>
+  <script src="/web/api.js"></script>
+</head>
+<body>
+<div id="app" class="app-shell">
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div>
+      <h1>🥩 猪肉摊 · 摊主看板</h1>
+      <div class="sub">{{ todayStr }}</div>
+    </div>
+    <button class="btn btn-sm" style="background:rgba(255,255,255,.2);color:#fff" @click="refreshAll">刷新</button>
+  </header>
+
+  <!-- ========== 订单页 ========== -->
+  <section v-if="tab === 'orders'" class="page">
+    <div class="tabs">
+      <button v-for="t in statusTabs" :key="t.key"
+              class="tab" :class="{active: statusFilter === t.key}"
+              @click="statusFilter = t.key">
+        {{ t.label }}<span v-if="countOf(t.key)" class="badge">{{ countOf(t.key) }}</span>
+      </button>
+    </div>
+
+    <div v-if="loadingOrders" class="loading">加载订单中…</div>
+    <div v-else-if="!filteredOrders.length" class="empty">
+      <div class="big">📋</div>
+      这个状态下暂时没有订单
+    </div>
+
+    <div v-for="o in filteredOrders" :key="o.id" class="card order-card"
+         :class="{'need-confirm': o.need_confirm}">
+      <div class="order-head">
+        <div class="order-who">
+          <div class="avatar">{{ (o.nickname || o.wechat_id || '客').slice(0,1) }}</div>
+          <div>
+            <div class="order-name">{{ o.nickname || o.wechat_id || '顾客' }}</div>
+            <div class="order-meta">#{{ o.id }} · {{ formatTime(o.created_at) }} · 取货 {{ o.pickup_date || '待定' }}</div>
+          </div>
+        </div>
+        <span class="status-tag" :class="'status-' + o.status">{{ statusLabel(o.status) }}</span>
+      </div>
+
+      <div v-if="o.need_confirm" class="confirm-hint">
+        ⚠️ AI 置信度低，请核对顾客原话后确认
+      </div>
+
+      <div class="order-items">
+        <div v-for="item in o.items" :key="item.id" class="order-item">
+          <span class="name">
+            {{ item.product_name }}
+            <small v-if="item.note">{{ item.note }}</small>
+          </span>
+          <span class="price">{{ item.quantity }}{{ unitOf(item) }} × ¥{{ item.unit_price }}</span>
+        </div>
+      </div>
+
+      <div class="order-raw">💬 {{ o.raw_message || '（无原始消息）' }}</div>
+
+      <div class="order-actions">
+        <template v-if="o.status === 'pending'">
+          <button class="btn btn-primary btn-sm" @click="changeStatus(o, 'prepared')">✅ 已备好</button>
+          <button class="btn btn-outline btn-sm" @click="changeStatus(o, 'cancelled')">取消</button>
+        </template>
+        <template v-else-if="o.status === 'prepared'">
+          <button class="btn btn-green btn-sm" @click="changeStatus(o, 'done')">🎉 交付完成</button>
+          <button class="btn btn-outline btn-sm" @click="changeStatus(o, 'cancelled')">取消</button>
+        </template>
+        <button class="btn btn-outline btn-sm" @click="deleteOrder(o)">删除订单</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 看板页 ========== -->
+  <section v-else-if="tab === 'dashboard'" class="page">
+    <div v-if="loadingStats" class="loading">加载看板中…</div>
+    <template v-else-if="stats">
+      <div class="metrics">
+        <div class="metric brand">
+          <div class="label">今日订单</div>
+          <div class="value">{{ stats.today.orders }}<small>单</small></div>
+        </div>
+        <div class="metric green">
+          <div class="label">今日营业额</div>
+          <div class="value"><small>¥</small>{{ stats.today.revenue }}</div>
+        </div>
+        <div class="metric amber">
+          <div class="label">待备货</div>
+          <div class="value">{{ stats.today.pending }}<small>单</small></div>
+        </div>
+        <div class="metric blue">
+          <div class="label">需人工确认</div>
+          <div class="value">{{ stats.today.need_confirm }}<small>单</small></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">📊 近 7 日订单趋势</div>
+        <div class="chart">
+          <div v-for="d in stats.daily" :key="d.date" class="chart-col">
+            <div class="chart-value" v-if="d.orders">{{ d.orders }}</div>
+            <div class="chart-bar" :class="{zero: !d.orders}"
+                 :style="{height: barHeight(d.orders)}"></div>
+            <div class="chart-label">{{ d.date }}</div>
+          </div>
+        </div>
+        <div class="muted" style="text-align:center;margin-top:8px">
+          客单价 ¥{{ stats.today.avg_order }} · 复购率 {{ stats.repeat_rate }}%
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">🔥 近 7 日热销 SKU</div>
+        <div v-if="!stats.top_skus.length" class="empty" style="padding:20px">暂无销售数据</div>
+        <div v-for="(s, i) in stats.top_skus" :key="s.name" class="rank-row">
+          <div class="rank-no" :class="{top: i === 0}">{{ i + 1 }}</div>
+          <div class="rank-name">{{ s.name }}</div>
+          <div class="rank-qty"><b>{{ s.quantity }}</b> 斤 · ¥{{ s.amount }}</div>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  <!-- ========== 商品页 ========== -->
+  <section v-else-if="tab === 'products'" class="page">
+    <div class="card">
+      <div class="section-title">💰 今日肉价（点价格改价）</div>
+      <div class="muted" style="margin-bottom:6px">改价会同步到 AI 下单时锁定的单价</div>
+      <div v-for="p in products" :key="p.id" class="product-row">
+        <div class="product-name">{{ p.name }}</div>
+        <div class="product-price" @click="openPriceModal(p)">¥{{ p.price }}/{{ p.unit }}</div>
+      </div>
+    </div>
+    <a class="btn btn-outline btn-block" href="/web/order.html">📱 打开顾客下单页</a>
+  </section>
+
+  <!-- ========== 客服页 ========== -->
+  <section v-else class="page">
+    <div class="card">
+      <div class="section-title">🤖 顾客问答（RAG 客服）</div>
+      <div class="muted">基于知识库回答，知识库外的问题不会瞎编</div>
+    </div>
+    <div class="card">
+      <div v-for="(m, i) in chatHistory" :key="i"
+           :style="{marginBottom:'10px', textAlign: m.role === 'user' ? 'right' : 'left'}">
+        <span :style="{
+          display:'inline-block', maxWidth:'85%', padding:'8px 12px', borderRadius:'12px',
+          background: m.role === 'user' ? 'var(--brand)' : 'var(--bg)',
+          color: m.role === 'user' ? '#fff' : 'var(--text)', fontSize:'14px'
+        }">{{ m.content }}</span>
+      </div>
+      <div v-if="chatLoading" class="muted">豆包思考中…</div>
+    </div>
+    <div class="card">
+      <div class="field" style="margin:0">
+        <input v-model="chatQuestion" placeholder="问：五花肉和梅花肉哪个炖汤好？"
+               @keyup.enter="sendChat">
+      </div>
+      <button class="btn btn-primary btn-block" style="margin-top:10px" @click="sendChat">发送</button>
+    </div>
+  </section>
+
+  <!-- 改价弹窗 -->
+  <div v-if="priceModal" class="modal-mask" @click.self="priceModal = null">
+    <div class="modal">
+      <h3>改价 · {{ priceModal.name }}</h3>
+      <div class="field">
+        <label>新价格（元/{{ priceModal.unit }}）</label>
+        <input type="number" step="0.1" min="0" v-model.number="newPrice">
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-outline" style="flex:1" @click="priceModal = null">取消</button>
+        <button class="btn btn-primary" style="flex:1" @click="savePrice">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示 -->
+  <div v-if="toastMsg" class="toast">{{ toastMsg }}</div>
+
+  <!-- 底部导航 -->
+  <nav class="tabbar">
+    <div class="tabbar-item" :class="{active: tab === 'orders'}" @click="tab = 'orders'">
+      <span class="icon">📋</span><span>订单</span>
+    </div>
+    <div class="tabbar-item" :class="{active: tab === 'dashboard'}" @click="switchTab('dashboard')">
+      <span class="icon">📊</span><span>看板</span>
+    </div>
+    <div class="tabbar-item" :class="{active: tab === 'products'}" @click="switchTab('products')">
+      <span class="icon">🏷️</span><span>商品</span>
+    </div>
+    <div class="tabbar-item" :class="{active: tab === 'chat'}" @click="tab = 'chat'">
+      <span class="icon">💬</span><span>客服</span>
+    </div>
+  </nav>
+</div>
+
+<script>
+const { createApp, ref, computed, onMounted } = Vue;
+
+createApp({
+  setup() {
+    const tab = ref('orders');
+    const orders = ref([]);
+    const products = ref([]);
+    const stats = ref(null);
+    const statusFilter = ref('all');
+    const loadingOrders = ref(true);
+    const loadingStats = ref(false);
+    const priceModal = ref(null);
+    const newPrice = ref(0);
+    const toastMsg = ref('');
+    const chatHistory = ref([]);
+    const chatQuestion = ref('');
+    const chatLoading = ref(false);
+
+    const todayStr = new Date().toLocaleDateString('zh-CN', {
+      year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
+    });
+
+    const statusTabs = [
+      { key: 'all', label: '全部' },
+      { key: 'pending', label: '待备货' },
+      { key: 'prepared', label: '已备好' },
+      { key: 'done', label: '已完成' },
+      { key: 'cancelled', label: '已取消' },
+    ];
+    const statusMap = { pending: '待备货', prepared: '已备好', done: '已完成', cancelled: '已取消' };
+
+    function toast(msg) {
+      toastMsg.value = msg;
+      setTimeout(() => { toastMsg.value = ''; }, 2500);
+    }
+    function statusLabel(s) { return statusMap[s] || s; }
+    function unitOf(item) { return '斤'; }
+    function formatTime(t) {
+      if (!t) return '';
+      const d = new Date(t);
+      return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+
+    const filteredOrders = computed(() =>
+      statusFilter.value === 'all'
+        ? orders.value
+        : orders.value.filter(o => o.status === statusFilter.value)
+    );
+    function countOf(key) {
+      return key === 'all' ? orders.value.length : orders.value.filter(o => o.status === key).length;
+    }
+    function barHeight(n) {
+      const max = Math.max(1, ...stats.value.daily.map(d => d.orders));
+      return Math.max(3, Math.round(n / max * 110)) + 'px';
+    }
+
+    async function loadOrders() {
+      loadingOrders.value = true;
+      try { orders.value = await API.listOrders(); }
+      catch (e) { toast(e.message); }
+      finally { loadingOrders.value = false; }
+    }
+    async function loadProducts() {
+      try { products.value = await API.listProducts(); }
+      catch (e) { toast(e.message); }
+    }
+    async function loadStats() {
+      loadingStats.value = true;
+      try { stats.value = await API.overview(); }
+      catch (e) { toast(e.message); }
+      finally { loadingStats.value = false; }
+    }
+    function switchTab(t) {
+      tab.value = t;
+      if (t === 'dashboard') loadStats();
+      if (t === 'products') loadProducts();
+    }
+    function refreshAll() {
+      loadOrders();
+      if (tab.value === 'dashboard') loadStats();
+      if (tab.value === 'products') loadProducts();
+      toast('已刷新');
+    }
+
+    async function changeStatus(o, status) {
+      try {
+        await API.updateStatus(o.id, status);
+        toast(`订单 #${o.id} → ${statusLabel(status)}`);
+        await loadOrders();
+      } catch (e) { toast(e.message); }
+    }
+    async function deleteOrder(o) {
+      if (!confirm(`确定删除订单 #${o.id}（${o.nickname || o.wechat_id}）？`)) return;
+      try {
+        await API.deleteOrder(o.id);
+        toast('已删除');
+        await loadOrders();
+      } catch (e) { toast(e.message); }
+    }
+
+    function openPriceModal(p) {
+      priceModal.value = p;
+      newPrice.value = p.price;
+    }
+    async function savePrice() {
+      if (newPrice.value < 0) { toast('价格不能为负'); return; }
+      try {
+        const updated = await API.updatePrice(priceModal.value.id, newPrice.value);
+        const p = products.value.find(x => x.id === updated.id);
+        if (p) p.price = updated.price;
+        toast(`${updated.name} 改价 ¥${updated.price}`);
+        priceModal.value = null;
+      } catch (e) { toast(e.message); }
+    }
+
+    async function sendChat() {
+      const q = chatQuestion.value.trim();
+      if (!q || chatLoading.value) return;
+      chatHistory.value.push({ role: 'user', content: q });
+      chatQuestion.value = '';
+      chatLoading.value = true;
+      try {
+        const r = await API.chat(q);
+        chatHistory.value.push({ role: 'ai', content: r.answer });
+      } catch (e) {
+        chatHistory.value.push({ role: 'ai', content: '出错了：' + e.message });
+      } finally { chatLoading.value = false; }
+    }
+
+    onMounted(loadOrders);
+    return {
+      tab, orders, products, stats, statusFilter, loadingOrders, loadingStats,
+      priceModal, newPrice, toastMsg, chatHistory, chatQuestion, chatLoading,
+      todayStr, statusTabs, filteredOrders,
+      statusLabel, unitOf, formatTime, countOf, barHeight,
+      loadOrders, switchTab, refreshAll, changeStatus, deleteOrder,
+      openPriceModal, savePrice, sendChat,
+    };
+  }
+}).mount('#app');
+
+// 注册 PWA Service Worker（仅 https 或 localhost 生效，本地 127.0.0.1 可用）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

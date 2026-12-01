@@ -1,0 +1,17 @@
+{
+  "name": "猪肉摊智能经营系统",
+  "short_name": "猪肉摊",
+  "description": "摊主看板与顾客下单",
+  "start_url": "/web/index.html",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#d94f30",
+  "icons": [
+    {
+      "src": "/web/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
